@@ -19,7 +19,7 @@ Built for Track 03, *Build on Open Source Flagsmith*, of the Toggle Wars hackath
 You need Docker. Nothing else.
 
 ```bash
-git clone https://github.com/reklic/flagfuzz.git
+git clone https://github.com/YOUR-USERNAME/flagfuzz.git
 cd flagfuzz
 docker compose up -d --build
 ```
