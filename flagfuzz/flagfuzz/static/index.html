@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FlagFuzz</title>
+<style>
+:root {
+  --bg: #f4f2ec; --panel: #ffffff; --ink: #1d1c1a; --muted: #6b6860; --line: #1d1c1a1f;
+  --ok-bg: #e3f1e6; --ok-ink: #1f6b3a; --warn-bg: #fbe7b6; --warn-ink: #7a5300;
+  --bad-bg: #c8402f; --bad-ink: #ffffff; --accent: #2b50d6; --pending: #1d1c1a0d;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151517; --panel: #1f1f23; --ink: #ecebe6; --muted: #9c9a92; --line: #ffffff24;
+    --ok-bg: #1d3a28; --ok-ink: #8fd6a6; --warn-bg: #4d3a0c; --warn-ink: #f5cf73;
+    --bad-bg: #d9503e; --bad-ink: #ffffff; --accent: #8aa2ff; --pending: #ffffff0f;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 980px; margin: 0 auto; padding: 36px 24px 80px; }
+header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+h1 { font-size: 30px; letter-spacing: -0.02em; margin: 0; font-weight: 650; }
+h2 { font-size: 16px; margin: 36px 0 12px; font-weight: 600; }
+.tag { color: var(--muted); margin: 2px 0 0; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; background: var(--panel); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn-ink); }
+.dot.ready { background: var(--ok-ink); }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.bar { display: flex; align-items: center; gap: 16px; margin: 28px 0 8px; flex-wrap: wrap; }
+button.run { font: inherit; font-weight: 600; padding: 11px 22px; border-radius: 10px; border: 0; background: var(--ink); color: var(--bg); cursor: pointer; }
+button.run:disabled { opacity: .45; cursor: default; }
+.progress { flex: 1; min-width: 220px; }
+.track { height: 6px; border-radius: 3px; background: var(--pending); overflow: hidden; }
+.fill { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.progress small { color: var(--muted); display: block; margin-top: 6px; font-family: var(--mono); font-size: 12px; min-height: 18px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 20px 0 0; }
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.tile b { display: block; font-size: 26px; font-weight: 650; letter-spacing: -0.02em; }
+.tile span { color: var(--muted); font-size: 13px; }
+.setup { color: var(--muted); font-size: 13px; margin-top: 14px; }
+.setup code, .mono { font-family: var(--mono); font-size: 12.5px; }
+.matrix-wrap { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; overflow-x: auto; }
+.matrix { display: grid; gap: 5px; align-items: stretch; }
+.colhead { font-family: var(--mono); font-size: 12px; color: var(--muted); writing-mode: vertical-rl; transform: rotate(180deg); text-align: left; padding: 6px 0; justify-self: center; white-space: nowrap; }
+.rowhead { font-family: var(--mono); font-size: 12.5px; color: var(--ink); display: flex; align-items: center; justify-content: flex-end; padding-right: 10px; white-space: nowrap; gap: 8px; }
+.state { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 0 6px; }
+.cell { height: 46px; min-width: 46px; border-radius: 8px; border: 1px solid transparent; display: flex; align-items: center; justify-content: center; font-weight: 650; font-size: 15px; font-family: inherit; cursor: pointer; background: var(--pending); color: var(--muted); padding: 0; }
+.cell.blank { background: none; cursor: default; }
+.cell.pending { border: 1px dashed var(--line); background: none; cursor: default; }
+.cell.running { border: 2px solid var(--accent); animation: pulse 1s infinite; }
+.cell.ok { background: var(--ok-bg); color: var(--ok-ink); }
+.cell.warn { background: var(--warn-bg); color: var(--warn-ink); }
+.cell.bad { background: var(--bad-bg); color: var(--bad-ink); }
+.cell.solo { border-radius: 23px; }
+.cell.selected { outline: 2px solid var(--ink); outline-offset: 2px; }
+@keyframes pulse { 50% { opacity: .45; } }
+.legend { display: flex; gap: 18px; flex-wrap: wrap; color: var(--muted); font-size: 13px; margin-top: 16px; }
+.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+.detail, .finding { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-top: 12px; }
+.finding.interaction { border-left: 4px solid var(--bad-bg); border-radius: 0 12px 12px 0; }
+.finding.single { border-left: 4px solid var(--warn-ink); border-radius: 0 12px 12px 0; }
+.finding h3, .detail h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.kind { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+ul.tests { margin: 8px 0 0; padding: 0; list-style: none; }
+ul.tests li { font-family: var(--mono); font-size: 12.5px; padding: 3px 0; }
+ul.tests li small { display: block; color: var(--muted); font-family: inherit; white-space: pre-wrap; word-break: break-word; }
+.error { background: var(--bad-bg); color: var(--bad-ink); border-radius: 10px; padding: 12px 16px; margin-top: 16px; }
+.empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>FlagFuzz</h1>
+      <p class="tag">Finds the feature-flag combinations that break your app, on a live Flagsmith.</p>
+    </div>
+    <div class="pill"><span class="dot" id="dot"></span><span id="conn">Connecting to Flagsmith</span></div>
+  </header>
+
+  <div class="bar">
+    <button class="run" id="run" disabled>Run fuzz</button>
+    <div class="progress">
+      <div class="track"><div class="fill" id="fill"></div></div>
+      <small id="progress"></small>
+    </div>
+  </div>
+  <div id="error"></div>
+
+  <div class="tiles">
+    <div class="tile"><b id="t-flags">-</b><span>flags in the project</span></div>
+    <div class="tile"><b id="t-runs">-</b><span>test runs per fuzz</span></div>
+    <div class="tile"><b id="t-tests">-</b><span>tests in each run</span></div>
+    <div class="tile"><b id="t-found">-</b><span>breaking pairs found</span></div>
+  </div>
+  <p class="setup" id="setup"></p>
+
+  <h2>Interaction matrix</h2>
+  <div class="matrix-wrap">
+    <div class="matrix" id="matrix"><span class="empty">Waiting for Flagsmith.</span></div>
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--ok-bg)"></span>no new failures</span>
+      <span><span class="swatch" style="background:var(--warn-bg)"></span>1 to 2 tests break</span>
+      <span><span class="swatch" style="background:var(--bad-bg)"></span>3 or more tests break</span>
+      <span>Rectangle: two flags flipped together. Pill: one flag flipped alone.</span>
+    </div>
+  </div>
+  <div id="detail"></div>
+
+  <h2>Findings</h2>
+  <div id="findings"><p class="empty">Run a fuzz to see which flag combinations break the tests.</p></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const pairKey = (a, b) => [a, b].sort().join('|');
+const onOff = (v) => v ? 'on' : 'off';
+let selected = null, last = null;
+
+function heat(n) { return n === 0 ? 'ok' : n >= 3 ? 'bad' : 'warn'; }
+
+function cellInfo(run, a, b) {
+  if (!run || !run.singles) return null;
+  if (a === b) { const s = run.singles[a]; return s ? {n: s.new_failed.length, tests: s.new_failed, o: s} : null; }
+  const p = run.pairs[pairKey(a, b)];
+  return p ? {n: p.interaction.length, tests: p.interaction, o: p} : null;
+}
+
+function renderMatrix(flags, run) {
+  const names = flags.map((f) => f.name);
+  const m = $('matrix');
+  if (!names.length) { m.innerHTML = '<span class="empty">This project has no flags yet.</span>'; return; }
+  m.style.gridTemplateColumns = `max-content repeat(${names.length}, minmax(46px, 1fr))`;
+  const running = run && run.status === 'running' ? run.current : null;
+  let h = '<div></div>' + names.map((n) => `<div class="colhead">${esc(n)}</div>`).join('');
+  flags.forEach((f, i) => {
+    h += `<div class="rowhead">${esc(f.name)}<span class="state" title="State in the baseline environment">${onOff(f.baseline)}</span></div>`;
+    names.forEach((c, j) => {
+      if (j < i) { h += '<div class="cell blank"></div>'; return; }
+      const info = cellInfo(run, f.name, c);
+      const label = i === j ? f.name : [f.name, c].sort().join(' + ');
+      const key = f.name + '|' + c;
+      let cls = 'pending', text = '';
+      if (info) { cls = heat(info.n); text = info.n; }
+      else if (running === label) { cls = 'running'; }
+      const title = i === j ? `${f.name} flipped alone` : `${f.name} and ${c} flipped together`;
+      h += `<button class="cell ${cls}${i === j ? ' solo' : ''}${selected === key ? ' selected' : ''}" data-key="${esc(key)}" title="${esc(title)}" ${info ? '' : 'disabled'}>${text}</button>`;
+    });
+  });
+  m.innerHTML = h;
+}
+
+function testList(tests, messages) {
+  if (!tests.length) return '<p class="empty" style="margin:6px 0 0">No new failures. All tests behave as in the baseline.</p>';
+  return '<ul class="tests">' + tests.map((t) => `<li>${esc(t)}${messages && messages[t] ? `<small>${esc(messages[t])}</small>` : ''}</li>`).join('') + '</ul>';
+}
+
+function renderDetail(run) {
+  const d = $('detail');
+  if (!selected || !run) { d.innerHTML = ''; return; }
+  const [a, b] = selected.split('|');
+  const info = cellInfo(run, a, b);
+  if (!info) { d.innerHTML = ''; return; }
+  const states = Object.entries(info.o.states).map(([k, v]) => `${k} = ${onOff(v)}`).join(', ');
+  d.innerHTML = `<div class="detail"><div class="kind">${a === b ? 'One flag flipped' : 'Two flags flipped together'}</div>
+    <h3 class="mono">${esc(states)}</h3>
+    <div class="tag">${info.o.failed.length} of ${info.o.total} tests failed in this run, ${info.n} of them only because of this ${a === b ? 'flag' : 'combination'}. Took ${info.o.duration}s.</div>
+    ${testList(info.tests, info.o.messages)}</div>`;
+}
+
+function renderFindings(run) {
+  const f = $('findings');
+  if (!run || !run.findings || run.status === 'idle') return;
+  if (run.status === 'running') { f.innerHTML = '<p class="empty">Fuzzing in progress.</p>'; return; }
+  if (run.status !== 'done') return;
+  if (!run.findings.length) { f.innerHTML = '<div class="finding"><h3>No flag combination breaks the tests</h3><div class="tag">Every single flip and every pair behaves like the baseline.</div></div>'; return; }
+  const kinds = {interaction: 'Flag interaction', single: 'Single flag', baseline: 'Baseline'};
+  f.innerHTML = run.findings.map((x) => `<div class="finding ${x.type}"><div class="kind">${kinds[x.type]}</div>
+    <h3>${esc(x.summary)}</h3>
+    <div class="tag">${x.tests.length} test${x.tests.length === 1 ? '' : 's'} affected${x.type === 'interaction' ? '. Each flag passes on its own; they only fail together.' : ''}</div>
+    ${testList(x.tests)}</div>`).join('');
+}
+
+function render(s) {
+  last = s;
+  const ready = s.connection.state === 'ready';
+  $('dot').className = 'dot' + (ready ? ' ready' : '');
+  $('conn').innerHTML = ready
+    ? `Flagsmith: <a href="${esc(s.flagsmith_url)}/project/${s.project_id}/environment/${esc(s.fuzz_env_key)}/features" target="_blank" rel="noopener">${esc(s.project)}</a>`
+    : 'Connecting to Flagsmith';
+  const run = s.run || {};
+  const running = run.status === 'running';
+  $('run').disabled = !ready || running;
+  $('run').textContent = running ? 'Fuzzing' : (run.status === 'done' ? 'Run again' : 'Run fuzz');
+  const flags = (running || run.status === 'done') && run.flags ? run.flags : (s.flags || []);
+  $('t-flags').textContent = ready ? flags.length : '-';
+  $('t-runs').textContent = ready ? (run.total_runs || s.planned_runs) : '-';
+  $('t-tests').textContent = run.tests_total || '-';
+  $('t-found').textContent = run.status === 'done' ? run.findings.filter((x) => x.type === 'interaction').length : '-';
+  if (run.total_runs) {
+    $('fill').style.width = Math.round(100 * run.done_runs / run.total_runs) + '%';
+    $('progress').textContent = running ? `run ${Math.min(run.done_runs + 1, run.total_runs)} of ${run.total_runs}: ${run.current || ''}` : (run.status === 'done' ? `${run.total_runs} runs finished in ${Math.round(run.finished_at - run.started_at)}s, flags restored to baseline` : '');
+  }
+  const err = run.status === 'error' ? run.error : (!ready && s.connection.error ? s.connection.error : null);
+  $('error').innerHTML = err ? `<div class="error">${esc(err)}</div>` : '';
+  if (ready) {
+    $('setup').innerHTML = `Baseline copied from <b>${esc(s.baseline_env)}</b>. Flags are flipped only in the isolated <b>${esc(s.fuzz_env)}</b> environment, then restored. Test command: <code>${esc(s.test_cmd || 'not set')}</code>`;
+    renderMatrix(flags, run);
+  }
+  renderDetail(run);
+  renderFindings(run);
+}
+
+async function poll() {
+  try { render(await (await fetch('/api/status')).json()); } catch (e) { /* server restarting */ }
+  setTimeout(poll, last && last.run && last.run.status === 'running' ? 500 : 2000);
+}
+
+$('matrix').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-key]');
+  if (!b || b.disabled) return;
+  selected = selected === b.dataset.key ? null : b.dataset.key;
+  if (last) render(last);
+});
+$('run').addEventListener('click', async () => {
+  $('run').disabled = true; selected = null;
+  const res = await fetch('/api/run', {method: 'POST'});
+  if (!res.ok) { const b = await res.json(); $('error').innerHTML = `<div class="error">${esc(b.error || 'Could not start the run')}</div>`; }
+});
+poll();
+</script>
+</body>
+</html>
