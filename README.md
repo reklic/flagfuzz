@@ -10,6 +10,8 @@ FlagFuzz reads your flags from Flagsmith, flips them in an isolated environment,
 your test suite on every combination, and shows a heat matrix that names the exact pair
 that breaks.
 
+**[Watch the 2-minute demo video](https://youtu.be/Ext-1V4hvzs)**
+
 ![FlagFuzz dashboard](docs/dashboard.png)
 
 Built for Track 03, *Build on Open Source Flagsmith*, of the Toggle Wars hackathon.
@@ -19,7 +21,7 @@ Built for Track 03, *Build on Open Source Flagsmith*, of the Toggle Wars hackath
 You need Docker. Nothing else.
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/flagfuzz.git
+git clone https://github.com/reklic/flagfuzz.git
 cd flagfuzz
 docker compose up -d --build
 ```
